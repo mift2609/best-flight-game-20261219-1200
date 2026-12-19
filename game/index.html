@@ -72,8 +72,8 @@ function terrainH(x, z) {
       prof = Math.pow(Math.max(0, 1 - d * d), 1.15);
     }
     let hh = isl.h * prof;
-    if (hh > 2) hh += (smoothNoise(x / 260, z / 260) - 0.5) * 46 * Math.min(1, hh / 90);
-    if (hh > 2) hh += (smoothNoise(x / 70, z / 70) - 0.5) * 9 * Math.min(1, hh / 60);
+    if (hh > 2) hh += (smoothNoise(x / 260, z / 260) - 0.5) * 30 * Math.min(1, hh / 90);
+    if (hh > 2) hh += (smoothNoise(x / 70, z / 70) - 0.5) * 6 * Math.min(1, hh / 60);
     h = Math.max(h, hh - 6);
   }
   // Flatten the airfield shelf around the runway.
@@ -109,8 +109,8 @@ const SCENERY = [];
     }
   }
   SCENERY.push({ kind: 'lighthouse', x: 1180, z: -620, y: terrainH(1180, -620), s: 46 });
-  SCENERY.push({ kind: 'hangar', x: RWY.x - 60, z: RWY.z - 95, y: RWY.elev, s: 34 });
-  SCENERY.push({ kind: 'tower', x: RWY.x + 150, z: RWY.z - 90, y: RWY.elev, s: 30 });
+  SCENERY.push({ kind: 'hangar', x: RWY.x - 90, z: RWY.z - 155, y: RWY.elev, s: 30 });
+  SCENERY.push({ kind: 'tower', x: RWY.x + 190, z: RWY.z - 150, y: RWY.elev, s: 17 });
 })();
 // Clouds: soft billboards drifting slowly.
 const CLOUDS = [];
@@ -352,22 +352,29 @@ function poly(pts, fill) {
   for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
   ctx.closePath();
   ctx.fillStyle = fill; ctx.fill();
+  ctx.strokeStyle = fill; ctx.lineWidth = 1.1; ctx.stroke();
 }
 function mixColor(c1, c2, t) {
   return 'rgb(' + Math.round(lerp(c1[0], c2[0], t)) + ',' + Math.round(lerp(c1[1], c2[1], t)) + ',' + Math.round(lerp(c1[2], c2[2], t)) + ')';
 }
 // Terrain palette by height, warmed by the low sun.
 function groundColor(h, slope, shade) {
-  let c;
-  if (h < 1.5) c = [238, 205, 150];        // wet sand
-  else if (h < 26) c = [214, 190, 122];   // dry beach grass
-  else if (h < 90) c = [96, 158, 74];     // meadow
-  else if (h < 175) c = [52, 116, 62];    // jungle
-  else if (h < 250) c = [96, 88, 78];     // volcanic rock
-  else c = [128, 112, 102];               // ash summit
-  if (slope > 0.85 && h > 40) c = [110, 92, 80];
-  const warm = 0.55 + shade * 0.62;
-  return 'rgb(' + Math.min(255, c[0] * warm * 1.12 | 0) + ',' + Math.min(255, c[1] * warm | 0) + ',' + Math.min(255, c[2] * warm * 0.86 | 0) + ')';
+  const stops = [
+    [0, [240, 208, 152]], [7, [222, 196, 130]], [16, [150, 178, 96]],
+    [42, [104, 162, 78]], [95, [66, 132, 68]], [160, [48, 112, 62]],
+    [215, [92, 96, 72]], [262, [122, 106, 94]], [340, [146, 128, 112]],
+  ];
+  let c = stops[stops.length - 1][1];
+  for (let i = 1; i < stops.length; i++) {
+    if (h <= stops[i][0]) {
+      const t = (h - stops[i - 1][0]) / (stops[i][0] - stops[i - 1][0]);
+      c = [0, 1, 2].map(k => lerp(stops[i - 1][1][k], stops[i][1][k], t));
+      break;
+    }
+  }
+  if (slope > 0.8 && h > 40) c = [0, 1, 2].map(k => lerp(c[k], [116, 96, 82][k], clamp((slope - 0.8) * 1.6, 0, 0.75)));
+  const warm = 0.70 + shade * 0.38;
+  return 'rgb(' + Math.min(255, c[0] * warm * 1.1 | 0) + ',' + Math.min(255, c[1] * warm | 0) + ',' + Math.min(255, c[2] * warm * 0.88 | 0) + ')';
 }
 
 function drawSky(time) {
@@ -418,8 +425,8 @@ function drawClouds(time) {
       const py = p.y + Math.sin(c.seed + i * 2.1) * hgt * 0.35;
       const pr = w * (0.16 + 0.13 * Math.sin(t * Math.PI));
       const g = ctx.createRadialGradient(px, py - pr * 0.3, pr * 0.1, px, py, pr);
-      g.addColorStop(0, 'rgba(255,224,196,0.85)');
-      g.addColorStop(0.55, 'rgba(250,180,170,0.5)');
+      g.addColorStop(0, 'rgba(255,224,196,0.68)');
+      g.addColorStop(0.55, 'rgba(250,180,170,0.38)');
       g.addColorStop(1, 'rgba(240,150,160,0)');
       ctx.fillStyle = g;
       ctx.beginPath(); ctx.ellipse(px, py, pr, pr * 0.52, 0, 0, TAU); ctx.fill();
@@ -428,7 +435,7 @@ function drawClouds(time) {
 }
 // Sea + island mesh: one heightfield grid around the camera, painter-sorted.
 function drawTerrain(time) {
-  const RANGE = 5200, N = 54, step = RANGE * 2 / N;
+  const RANGE = 6800, N = 96, step = RANGE * 2 / N;
   const gx0 = Math.round((cam.x - RANGE) / step) * step;
   const gz0 = Math.round((cam.z - RANGE) / step) * step;
   // Vertex cache for this frame.
@@ -437,7 +444,14 @@ function drawTerrain(time) {
     for (let i = 0; i <= N; i++) {
       const x = gx0 + i * step, z = gz0 + j * step;
       const h = terrainH(x, z);
-      verts[j * (N + 1) + i] = { x, z, h, p: proj(x, Math.max(h, 0), z) };
+      const yy = Math.max(h, 0);
+      const dx = x - cam.x, dy = yy - cam.y, dz = z - cam.z;
+      verts[j * (N + 1) + i] = {
+        x, z, h,
+        cx: dx * cam.rx + dy * cam.ry + dz * cam.rz,
+        cy: dx * cam.ux + dy * cam.uy + dz * cam.uz,
+        cz: dx * cam.fx + dy * cam.fy + dz * cam.fz,
+      };
     }
   }
   const quads = [];
@@ -445,26 +459,39 @@ function drawTerrain(time) {
     for (let i = 0; i < N; i++) {
       const a = verts[j * (N + 1) + i], b = verts[j * (N + 1) + i + 1];
       const c = verts[(j + 1) * (N + 1) + i + 1], d = verts[(j + 1) * (N + 1) + i];
-      if (!a.p || !b.p || !c.p || !d.p) continue;
-      const zAvg = (a.p.z + b.p.z + c.p.z + d.p.z) / 4;
-      if (zAvg > 9800) continue;
-      quads.push({ a, b, c, d, z: zAvg });
+      const zAvg = (a.cz + b.cz + c.cz + d.cz) / 4;
+      if (zAvg > 11000 || (a.cz < 6 && b.cz < 6 && c.cz < 6 && d.cz < 6)) continue;
+      // Clip the quad against the near plane so ground under the camera
+      // never tears a hole in the frame on final approach or touchdown.
+      const pts = [a, b, c, d];
+      const clipped = [];
+      for (let k = 0; k < pts.length; k++) {
+        const cur = pts[k], nxt = pts[(k + 1) % pts.length];
+        if (cur.cz >= 6) clipped.push(cur);
+        if ((cur.cz >= 6) !== (nxt.cz >= 6)) {
+          const t = (6 - cur.cz) / (nxt.cz - cur.cz);
+          clipped.push({ cx: lerp(cur.cx, nxt.cx, t), cy: lerp(cur.cy, nxt.cy, t), cz: 6 });
+        }
+      }
+      if (clipped.length < 3) continue;
+      const screen = clipped.map(p => ({ x: W / 2 + p.cx / p.cz * cam.f, y: H / 2 - p.cy / p.cz * cam.f }));
+      quads.push({ a, b, c, d, z: zAvg, screen });
     }
   }
   quads.sort((p, q) => q.z - p.z);
   const haze = [246, 168, 128];
   for (const q of quads) {
     const hAvg = (q.a.h + q.b.h + q.c.h + q.d.h) / 4;
-    const fog = clamp((q.z - 1400) / 7200, 0, 0.82);
+    const fog = clamp((q.z - 1700) / 6800, 0, 0.86);
     if (hAvg < 0.6) {
       // Sea: deep teal near, sunset sheen far, sun-glitter path.
       const cxw = (q.a.x + q.c.x) / 2, czw = (q.a.z + q.c.z) / 2;
       const toCam = Math.atan2(cam.x - cxw, cam.z - czw);
       const glit = Math.pow(Math.max(0, Math.cos(wrapAngle(toCam - SUN.az))), 6);
-      const sparkle = hash(Math.round(cxw / 90), Math.round(czw / 90) + Math.floor(time * 1.6)) > 0.86 ? 26 : 0;
+      const sparkle = hash(Math.round(cxw / 90), Math.round(czw / 90) + Math.floor(time * 1.6)) > 0.9 ? 15 : 0;
       let col = [24 + glit * 190 + sparkle, 92 + glit * 110 + sparkle, 128 + glit * 30];
       col = [lerp(col[0], haze[0], fog), lerp(col[1], haze[1], fog), lerp(col[2], haze[2], fog)];
-      poly([q.a.p, q.b.p, q.c.p, q.d.p], 'rgb(' + (col[0] | 0) + ',' + (col[1] | 0) + ',' + (col[2] | 0) + ')');
+      poly(q.screen, 'rgb(' + (col[0] | 0) + ',' + (col[1] | 0) + ',' + (col[2] | 0) + ')');
     } else {
       // Slope + sun shading from the quad's own heights.
       const dhx = (q.b.h + q.c.h - q.a.h - q.d.h) / (2 * step);
@@ -477,11 +504,12 @@ function drawTerrain(time) {
         const m = col.match(/\d+/g).map(Number);
         col = 'rgb(' + (lerp(m[0], haze[0], fog) | 0) + ',' + (lerp(m[1], haze[1], fog) | 0) + ',' + (lerp(m[2], haze[2], fog) | 0) + ')';
       }
-      poly([q.a.p, q.b.p, q.c.p, q.d.p], col);
+      poly(q.screen, col);
       // Crater lava glow on the two volcanoes.
       if (hAvg > 235) {
-        const cxp = (q.a.p.x + q.c.p.x) / 2, cyp = (q.a.p.y + q.c.p.y) / 2;
-        const rr = Math.max(2, step * q.a.p.s * 0.7);
+        const cxp = q.screen.reduce((t, p) => t + p.x, 0) / q.screen.length;
+        const cyp = q.screen.reduce((t, p) => t + p.y, 0) / q.screen.length;
+        const rr = Math.max(2, step * (cam.f / Math.max(60, q.z)) * 0.7);
         const g = ctx.createRadialGradient(cxp, cyp, 0, cxp, cyp, rr);
         g.addColorStop(0, 'rgba(255,120,40,0.55)');
         g.addColorStop(1, 'rgba(255,80,20,0)');
@@ -591,7 +619,7 @@ function drawScenery(time) {
       ctx.beginPath(); ctx.arc(p.x, lampY, Math.max(2, w * 0.3), 0, TAU);
       ctx.fillStyle = '#fff2b0'; ctx.fill();
     } else if (s.kind === 'hangar' || s.kind === 'tower') {
-      const w = s.s * u, hgt = (s.kind === 'hangar' ? 13 : 26) * u;
+      const w = s.s * u, hgt = (s.kind === 'hangar' ? 12 : 24) * u;
       if (w < 3) continue;
       ctx.fillStyle = s.kind === 'hangar' ? '#8a94a2' : '#e6ddc9';
       ctx.fillRect(p.x - w / 2, p.y - hgt, w, hgt);
@@ -603,6 +631,32 @@ function drawScenery(time) {
         ctx.fillStyle = '#ffe9a8';
         ctx.fillRect(p.x - w * 0.4, p.y - hgt - w * 0.12, w * 0.8, w * 0.16);
       }
+    }
+  }
+}
+function drawBirds(time) {
+  ctx.strokeStyle = 'rgba(40,26,44,0.85)';
+  ctx.lineCap = 'round';
+  const flocks = [
+    { x: 500, z: 500, y: 330, r: 620, n: 9, sp: 0.045 },
+    { x: -2100, z: 1500, y: 300, r: 480, n: 7, sp: -0.055 },
+  ];
+  for (const f of flocks) {
+    for (let i = 0; i < f.n; i++) {
+      const a = time * f.sp + i * 0.16;
+      const bx = f.x + Math.cos(a) * (f.r + (i % 3) * 36);
+      const bz = f.z + Math.sin(a) * (f.r + (i % 3) * 36);
+      const by = f.y + Math.sin(time * 0.7 + i * 1.7) * 14 + i * 3;
+      const p = proj(bx, by, bz);
+      if (!p || p.z > 4200) continue;
+      const w = clamp(3.4 * p.s, 2.5, 17);
+      const flap = Math.sin(time * 9 + i * 2.3) * w * 0.42;
+      ctx.lineWidth = clamp(w * 0.14, 1, 2.6);
+      ctx.beginPath();
+      ctx.moveTo(p.x - w, p.y - flap);
+      ctx.quadraticCurveTo(p.x - w * 0.4, p.y + w * 0.18, p.x, p.y);
+      ctx.quadraticCurveTo(p.x + w * 0.4, p.y + w * 0.18, p.x + w, p.y - flap);
+      ctx.stroke();
     }
   }
 }
@@ -638,7 +692,7 @@ function drawRings(time) {
         ctx.fillRect(centre.x - bw / 2, top.y, bw, bot.y - top.y);
       }
     }
-    const pulse = next ? 0.75 + 0.25 * Math.sin(time * 5) : 0.4;
+    const pulse = next ? 0.88 + 0.12 * Math.sin(time * 5) : 0.45;
     ctx.beginPath();
     pts.forEach((p, k) => k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
     ctx.closePath();
@@ -662,13 +716,13 @@ function drawRings(time) {
 }
 /* ---------------- the little orange seaplane (chase view) ---------------- */
 function drawPlane(time) {
-  const cx = W / 2, cy = H * 0.575 + Math.sin(time * 2.1) * 2.2 - plane.pitch * H * 0.05;
-  const S = Math.min(W * 0.40, 560);          // wingspan in px
-  const L = S * 0.62;                          // fuselage length in px (screen)
+  const cx = W / 2, cy = H * 0.605 + Math.sin(time * 2.1) * 2.2 - plane.pitch * H * 0.05;
+  const S = Math.min(W * 0.305, 405);          // wingspan in px
+  const L = S * 0.56;                          // fuselage length in px (screen)
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(plane.roll * 0.45);
-  const squash = 1 - Math.abs(plane.pitch) * 0.35;
+  const squash = 0.88 - Math.abs(plane.pitch) * 0.3;
   ctx.scale(1, squash);
   const orange = '#f2762e', orangeDk = '#c6531a', cream = '#fff1d6', teal = '#17616b';
   // Soft shadow blob is skipped (altitude varies); floats + struts first.
@@ -680,7 +734,7 @@ function drawPlane(time) {
     ctx.stroke();
     // Float: long teardrop pontoon.
     ctx.beginPath();
-    ctx.ellipse(side * S * 0.175, L * 0.235, S * 0.028, L * 0.30, side * 0.06, 0, TAU);
+    ctx.ellipse(side * S * 0.175, L * 0.20, S * 0.028, L * 0.235, side * 0.06, 0, TAU);
     const fg = ctx.createLinearGradient(side * S * 0.14, 0, side * S * 0.21, 0);
     fg.addColorStop(0, cream); fg.addColorStop(0.55, orange); fg.addColorStop(1, orangeDk);
     ctx.fillStyle = fg; ctx.fill();
@@ -771,11 +825,11 @@ function drawPlane(time) {
   cg.addColorStop(1, 'rgba(24,52,78,0.96)');
   ctx.fillStyle = cg; ctx.fill();
   ctx.strokeStyle = 'rgba(60,30,8,0.7)'; ctx.lineWidth = 2; ctx.stroke();
-  ctx.beginPath(); ctx.arc(0, -L * 0.185, S * 0.026, 0, TAU); // pilot head + cap
-  ctx.fillStyle = '#3a2a20'; ctx.fill();
-  ctx.beginPath(); ctx.ellipse(0, -L * 0.205, S * 0.032, S * 0.014, 0, Math.PI, TAU);
+  ctx.beginPath(); ctx.arc(0, -L * 0.175, S * 0.024, 0, TAU); // pilot head + cap
+  ctx.fillStyle = '#d9a06b'; ctx.fill();
+  ctx.beginPath(); ctx.ellipse(0, -L * 0.192, S * 0.03, S * 0.016, 0, Math.PI, TAU);
   ctx.fillStyle = '#c6531a'; ctx.fill();
-  ctx.beginPath(); ctx.ellipse(0, -L * 0.115, S * 0.045, L * 0.028, 0, 0, TAU);
+  ctx.beginPath(); ctx.ellipse(0, -L * 0.105, S * 0.04, L * 0.02, 0, 0, TAU);
   ctx.fillStyle = 'rgba(255,190,90,0.85)'; ctx.fill(); // lit panel glow through glass
   // Engine cowling + spinning prop disc at the nose.
   ctx.beginPath(); ctx.ellipse(0, -L * 0.475, S * 0.062, L * 0.075, 0, 0, TAU);
@@ -823,7 +877,7 @@ function gauge(x, y, r, label, drawFace) {
   ctx.fillStyle = '#ffcf8a';
   ctx.font = '600 ' + Math.max(8, r * 0.24) + 'px system-ui, sans-serif';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(label, x, y + r * 0.62);
+  ctx.fillText(label, x, y + r + 13);
 }
 function needle(x, y, r, ang, col) {
   ctx.beginPath();
@@ -847,7 +901,7 @@ function ticks(x, y, r, n, a0, a1, fmt) {
   }
 }
 function drawPanel(time) {
-  const pw = Math.min(600, W * 0.56), ph = 122;
+  const pw = Math.min(600, W * 0.56), ph = 136;
   const px = W / 2 - pw / 2, py = H - ph - 10;
   ctx.save();
   ctx.beginPath();
@@ -861,7 +915,7 @@ function drawPanel(time) {
   // Glareshield lip.
   ctx.beginPath(); ctx.roundRect(px + 6, py + 4, pw - 12, 12, 6);
   ctx.fillStyle = 'rgba(255,180,100,0.14)'; ctx.fill();
-  const cy = py + ph * 0.54, r = 40;
+  const cy = py + 56, r = 38;
   const xs = [px + pw * 0.115, px + pw * 0.295, px + pw * 0.475, px + pw * 0.655, px + pw * 0.815];
   const knots = plane.speed * 1.944;
   gauge(xs[0], cy, r, 'KNOTS', (x, y, rr) => {
@@ -918,9 +972,9 @@ function drawPanel(time) {
   ctx.font = '600 9px system-ui, sans-serif'; ctx.textAlign = 'center';
   ctx.fillText('THR', qx, py + 24);
   ctx.fillStyle = '#0c0d11';
-  ctx.beginPath(); ctx.roundRect(qx - 7, py + 32, 14, 62, 7); ctx.fill();
+  ctx.beginPath(); ctx.roundRect(qx - 7, py + 34, 14, 66, 7); ctx.fill();
   ctx.strokeStyle = 'rgba(255,190,110,0.4)'; ctx.lineWidth = 1.2; ctx.stroke();
-  const ty = py + 32 + (1 - plane.throttle) * 56;
+  const ty = py + 34 + (1 - plane.throttle) * 60;
   ctx.beginPath(); ctx.roundRect(qx - 13, ty - 5, 26, 11, 5);
   ctx.fillStyle = '#f2762e'; ctx.fill();
   ctx.fillStyle = '#fff1d6'; ctx.fillRect(qx - 13, ty - 1, 26, 2);
@@ -950,6 +1004,7 @@ function hudBox(x, y, w, h) {
   ctx.strokeStyle = 'rgba(255,205,140,0.35)'; ctx.lineWidth = 1.2; ctx.stroke();
 }
 function drawHUD(time) {
+  if (mode === 'title') { drawMinimap(time); return; }
   const hdgDeg = Math.round(((plane.hdg * 180 / Math.PI) % 360 + 360) % 360);
   // Compass tape, top centre.
   const tw = Math.min(460, W * 0.42), tx = W / 2 - tw / 2, ty = 14;
@@ -958,9 +1013,10 @@ function drawHUD(time) {
   ctx.beginPath(); ctx.roundRect(tx + 4, ty + 3, tw - 8, 34, 9); ctx.clip();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const pxPerDeg = tw / 90;
-  for (let d = -50; d <= 50; d += 5) {
-    const deg = ((hdgDeg + d) % 360 + 360) % 360;
-    const x = W / 2 + d * pxPerDeg;
+  const startDeg = Math.floor((hdgDeg - 50) / 5) * 5;
+  for (let abs = startDeg; abs <= hdgDeg + 50; abs += 5) {
+    const deg = ((abs % 360) + 360) % 360;
+    const x = W / 2 + (abs - hdgDeg) * pxPerDeg;
     if (deg % 45 === 0) {
       ctx.fillStyle = deg === 0 ? '#ff8a7a' : '#ffe9c4';
       ctx.font = '700 17px system-ui, sans-serif';
@@ -968,7 +1024,7 @@ function drawHUD(time) {
     } else if (deg % 15 === 0) {
       ctx.fillStyle = 'rgba(255,233,196,0.85)';
       ctx.font = '600 12px system-ui, sans-serif';
-      ctx.fillText(String(deg / 10).padStart(2, '0'), x, ty + 20);
+      ctx.fillText(String(Math.round(deg / 10) % 36).padStart(2, '0'), x, ty + 20);
     } else {
       ctx.fillStyle = 'rgba(255,233,196,0.5)';
       ctx.fillRect(x - 0.75, ty + 14, 1.5, 9);
@@ -1122,8 +1178,8 @@ function panel(x, y, w, h) {
   ctx.strokeStyle = 'rgba(255,190,110,0.55)'; ctx.lineWidth = 2; ctx.stroke();
 }
 function drawTitle(time) {
-  const w = Math.min(620, W * 0.62), x = 44, y = H * 0.13;
-  panel(x, y, w, 400);
+  const w = Math.min(620, W * 0.62), x = 44, y = H * 0.085;
+  panel(x, y, w, 430);
   ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.fillStyle = '#ffb52e'; ctx.font = '800 19px system-ui, sans-serif';
   ctx.fillText('✉  THE EVENING POSTAL SERVICE PRESENTS', x + 38, y + 46);
@@ -1143,18 +1199,18 @@ function drawTitle(time) {
     'P pause · M mute · R restart',
   ];
   lines.forEach((l, i) => ctx.fillText(l, x + 38, y + 192 + i * 26));
-  if (Math.sin(time * 3.2) > -0.35) {
+  if (Math.sin(time * 3.2) > -0.88) {
     ctx.fillStyle = '#ffd23e'; ctx.font = '800 23px system-ui, sans-serif';
-    ctx.fillText('▶  Press ENTER or click to take off', x + 38, y + 372);
+    ctx.fillText('▶  Press ENTER or click to take off', x + 38, y + 394);
   }
   if (bestTime) {
     ctx.fillStyle = '#cfe6ff'; ctx.font = '600 15px system-ui, sans-serif';
-    ctx.fillText('Best route: ' + fmtTime(bestTime), x + w - 190, y + 372);
+    ctx.fillText('Best route: ' + fmtTime(bestTime), x + w - 190, y + 394);
   }
 }
 function drawEndCard(time) {
-  const w = 560, h = mode === 'landed' ? 380 : 300;
-  const x = W / 2 - w / 2, y = H / 2 - h / 2 - 40;
+  const w = 560, h = mode === 'landed' ? 364 : 300;
+  const x = W / 2 - w / 2, y = H / 2 - h / 2 - 64;
   panel(x, y, w, h);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   if (mode === 'landed') {
@@ -1183,7 +1239,7 @@ function drawEndCard(time) {
     ctx.font = '600 19px system-ui, sans-serif'; ctx.fillStyle = '#ffd9a0';
     ctx.fillText('The sun is holding still for you. Press P to fly on.', W / 2, y + 162);
   }
-  if (mode !== 'paused' && Math.sin(time * 3.2) > -0.35) {
+  if (mode !== 'paused' && Math.sin(time * 3.2) > -0.88) {
     ctx.fillStyle = '#ffd23e'; ctx.font = '800 22px system-ui, sans-serif';
     ctx.fillText('▶  Press ENTER to fly again', W / 2, y + h - 42);
   }
@@ -1197,6 +1253,7 @@ function render(time) {
   drawTerrain(time);
   drawRunway(time);
   drawScenery(time);
+  drawBirds(time);
   drawRings(time);
   drawPlane(time);
   drawPanel(time);
@@ -1217,21 +1274,22 @@ let shotFreeze = false;
 if (shotParam) {
   shotFreeze = true;
   if (shotParam === 'start') {
-    plane.x = 2650; plane.z = 2450; plane.y = 395;
+    plane.x = 1720; plane.z = 1880; plane.y = 292;
     plane.hdg = Math.atan2(0 - plane.x, 0 - plane.z);
     plane.roll = -0.22; plane.pitch = 0.03; plane.speed = 64; plane.throttle = 0.66;
     mode = 'title';
   } else if (shotParam === 'ring') {
-    plane.x = -2120; plane.z = 180; plane.y = 268;
-    plane.hdg = Math.atan2(RINGS[0].x - plane.x, RINGS[0].z - plane.z);
-    plane.roll = 0.34; plane.pitch = 0.02; plane.speed = 71; plane.throttle = 0.74;
+    plane.x = -1830; plane.z = 430; plane.y = 252;
+    plane.hdg = Math.atan2(RINGS[0].x - plane.x, RINGS[0].z - plane.z) - 0.17;
+    plane.roll = 0.36; plane.pitch = 0.02; plane.speed = 71; plane.throttle = 0.74;
+    plane.vs = 3.1; plane.fuel = 82;
     score = 0; elapsed = 64; mode = 'fly';
     message = 'Fly through the glowing ring — Tern Cay mail first!'; messageT = 99;
   } else if (shotParam === 'runway') {
-    plane.x = RWY.x - RWY.len / 2 - 760; plane.z = RWY.z + 26; plane.y = RWY.elev + 92;
-    plane.hdg = Math.PI / 2 - 0.03;
-    plane.roll = -0.10; plane.pitch = -0.055; plane.speed = 47; plane.throttle = 0.38;
-    plane.vs = -2.6; mailDone = 6; RINGS.forEach(r => r.done = true);
+    plane.x = RWY.x - RWY.len / 2 - 540; plane.z = RWY.z + 68; plane.y = RWY.elev + 84;
+    plane.hdg = Math.PI / 2 - 0.055;
+    plane.roll = -0.12; plane.pitch = -0.055; plane.speed = 47; plane.throttle = 0.38;
+    plane.vs = -2.6; plane.fuel = 47; mailDone = 6; RINGS.forEach(r => r.done = true);
     score = 6850; elapsed = 312; mode = 'fly';
     message = 'All mail delivered! Land on Kala runway (heading 090) to finish.'; messageT = 99;
   } else if (shotParam === 'delivered') {
